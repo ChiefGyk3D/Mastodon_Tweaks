@@ -20,7 +20,7 @@ Custom overrides preserved:
 - Hides advanced UI elephant mascot panel (`.drawer__inner__mastodon`)
 - Custom publish text on the composer Publish button and sidebar New Post button: `Toot! 🐘💨`
 
-Mastodon 5 note: the old `.compose-form__submit` selectors are gone. The overrides now use Mastodon 5's build-stable CSS module class names, which are unverified in a live browser until tested on a Mastodon 5 instance.
+Mastodon 5 note: the old `.compose-form__submit` selectors are gone. The overrides now use Mastodon 5's build-stable CSS module class names, checked 2026-12-03 against the compiled CSS served by a public Mastodon 5.0.0 server, rendered in a browser on a page mirroring the Button markup from the v5.0.0 source. Not yet checked inside the full app on a live instance.
 
 ### 2) `mastodon_server_appearance_lgbt.css`
 
