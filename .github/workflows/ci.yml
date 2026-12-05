@@ -1,6 +1,7 @@
-# CodeQL (workflow files), gitleaks, Semgrep and dependency review on pull
-# requests. The jobs live in ChiefGyk3D/git-your-ship-together.
-name: Security
+# One workflow so one gate covers everything: the security jobs and the shell
+# CI (shellcheck, shfmt, build reproducibility, offline selector check) live in
+# ChiefGyk3D/git-your-ship-together; `gate / CI green` is the required check.
+name: CI
 
 on:
   push:
@@ -28,9 +29,19 @@ jobs:
       pip-audit-requirements: ''
       egress-policy: block
 
+  shell:
+    uses: ChiefGyk3D/git-your-ship-together/.github/workflows/bash-ci.yml@9e0d7b2e7e8530e2b1bb200ecb4fbf6de021881f # v1.38.0
+    permissions:
+      contents: read
+    with:
+      shfmt-args: -i 4 -ci
+      # Rebuild from the pinned tag, fail on any byte of drift from the
+      # committed stylesheets, then check the override selectors offline.
+      test-command: bash scripts/build.sh && git diff --exit-code && bash scripts/check-selectors.sh
+
   gate:
     if: always()
-    needs: [security]
+    needs: [security, shell]
     uses: ChiefGyk3D/git-your-ship-together/.github/workflows/ci-gate.yml@9e0d7b2e7e8530e2b1bb200ecb4fbf6de021881f # v1.38.0
     permissions: {}
     with:
