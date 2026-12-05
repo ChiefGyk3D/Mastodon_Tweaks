@@ -37,10 +37,18 @@ jobs:
           tag="$(bash scripts/latest-upstream.sh)"
           current="$(jq -er .tag upstream.json)"
           repo="$(jq -er .repo upstream.json)"
+          sha="$(bash scripts/resolve-tag.sh "$tag")"
+          # A tag is mutable: hold from the LATER of the release publish time
+          # and the committer date of the commit the tag points at.
           published="$(gh api "repos/${repo}/releases/tags/${tag}" --jq .published_at)"
-          age_days=$(( ( $(date +%s) - $(date -d "$published" +%s) ) / 86400 ))
+          committed="$(gh api "repos/${repo}/commits/${sha}" --jq .commit.committer.date)"
+          p_ts="$(date -d "$published" +%s)"
+          c_ts="$(date -d "$committed" +%s)"
+          newest=$(( p_ts > c_ts ? p_ts : c_ts ))
+          age_days=$(( ( $(date +%s) - newest ) / 86400 ))
           {
             echo "tag=$tag"
+            echo "sha=$sha"
             echo "current=$current"
             echo "age_days=$age_days"
           } >> "$GITHUB_OUTPUT"
@@ -71,23 +79,36 @@ jobs:
         if: steps.latest.outputs.action == 'update' && steps.existing.outputs.open == '0'
         env:
           TAG: ${{ steps.latest.outputs.tag }}
+          SHA: ${{ steps.latest.outputs.sha }}
         run: |
           set -euo pipefail
-          jq --arg tag "$TAG" '.tag = $tag' upstream.json > upstream.json.new
+          jq --arg tag "$TAG" --arg sha "$SHA" '.tag = $tag | .sha = $sha' upstream.json > upstream.json.new
           mv upstream.json.new upstream.json
           bash scripts/build.sh
           bash scripts/check-selectors.sh
           bash scripts/check-selectors.sh --online
+          # The tag must still point at the commit that was held and built.
+          now="$(bash scripts/resolve-tag.sh "$TAG")"
+          if [ "$now" != "$SHA" ]; then
+            echo "::error::Tag $TAG moved from $SHA to $now during the run; not opening a PR."
+            exit 1
+          fi
 
       - name: Open the pull request
         if: steps.latest.outputs.action == 'update' && steps.existing.outputs.open == '0'
         env:
           TAG: ${{ steps.latest.outputs.tag }}
+          SHA: ${{ steps.latest.outputs.sha }}
           CURRENT: ${{ steps.latest.outputs.current }}
           AGE: ${{ steps.latest.outputs.age_days }}
           SERVER_URL: ${{ github.server_url }}
         run: |
           set -euo pipefail
+          now="$(bash scripts/resolve-tag.sh "$TAG")"
+          if [ "$now" != "$SHA" ]; then
+            echo "::error::Tag $TAG moved from $SHA to $now; not opening a PR."
+            exit 1
+          fi
           branch="upstream/$TAG"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -96,6 +117,6 @@ jobs:
           git commit --quiet --message "Update Bird UI to $TAG"
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c "http.${SERVER_URL}/.extraheader=AUTHORIZATION: basic $auth" push origin "$branch"
-          body="Bumps the pinned Bird UI release from $CURRENT to $TAG (published $AGE days ago, past the 7-day hold). Both stylesheets were rebuilt with scripts/build.sh and the online selector check passed. Review, then paste into Admin > Appearance."
+          body="Bumps the pinned Bird UI release from $CURRENT to $TAG (commit $SHA, newest of publish and commit date $AGE days ago, past the 7-day hold). Both stylesheets were rebuilt with scripts/build.sh and the online selector check passed. Review, then paste into Admin > Appearance."
           gh pr create --base main --head "$branch" \
             --title "Update Bird UI to $TAG" --body "$body"

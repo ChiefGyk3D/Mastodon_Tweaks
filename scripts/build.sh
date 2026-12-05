@@ -10,6 +10,7 @@ cd "$root"
 repo="$(jq -er '.repo' upstream.json)"
 tag="$(jq -er '.tag' upstream.json)"
 dist="$(jq -er '.dist' upstream.json)"
+sha="$(jq -er '.sha // empty' upstream.json)" || sha=""
 
 # Values go into a URL: allow only plain characters.
 [[ "$repo" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || {
@@ -20,6 +21,10 @@ dist="$(jq -er '.dist' upstream.json)"
     echo "bad or non-stable tag in upstream.json: $tag" >&2
     exit 1
 }
+[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || {
+    echo "upstream.json has no valid commit sha (run scripts/resolve-tag.sh <tag>)" >&2
+    exit 1
+}
 [[ "$dist" =~ ^[A-Za-z0-9._/-]+$ && "$dist" != *..* ]] || {
     echo "bad dist path in upstream.json" >&2
     exit 1
@@ -28,7 +33,7 @@ dist="$(jq -er '.dist' upstream.json)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-url="https://raw.githubusercontent.com/${repo}/${tag}/${dist}"
+url="https://raw.githubusercontent.com/${repo}/${sha}/${dist}"
 curl --fail --silent --show-error --location --proto '=https' \
     --max-time 60 --retry 2 --output "$work/upstream.css" "$url"
 
@@ -53,4 +58,4 @@ build() {
 
 build overrides/toot_posting.css mastodon_server_toot_posting.css
 build overrides/lgbt.css mastodon_server_appearance_lgbt.css
-echo "built from ${repo}@${tag}"
+echo "built from ${repo}@${tag} (${sha})"
