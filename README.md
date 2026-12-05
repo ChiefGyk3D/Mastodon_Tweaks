@@ -35,6 +35,19 @@ Custom overrides preserved:
 
 The previous files contained duplicated legacy theme blocks. During migration, each file was rebuilt from a single clean 4.0.0 base and custom overrides were re-applied at the end.
 
+## How Updates Work
+
+The two stylesheets are generated, not hand-edited:
+
+- `upstream.json` pins the tracked Bird UI release tag (stable, Mastodon 5 only).
+- `overrides/toot_posting.css` and `overrides/lgbt.css` hold our override blocks.
+- `scripts/build.sh` downloads `dist/mastodon-bird-ui.css` for the pinned tag and writes each root stylesheet as upstream plus its override block. CI rebuilds and fails on any difference from the committed files.
+- `scripts/check-selectors.sh` checks that the Mastodon 5 module class names the overrides rely on are allowlisted (`overrides/expected-selectors.txt`). With `--online [URL]` it also checks them against the compiled CSS of a live server (default `https://mastodon.social`).
+- `.github/workflows/upstream-sync.yml` runs weekly. A new stable upstream release is held for 7 days; after that it opens a pull request `Update Bird UI to <tag>` with the rebuilt files.
+- To bump by hand: edit `tag` in `upstream.json`, run `scripts/build.sh`, then paste the file into Admin > Appearance > Custom CSS.
+
+Pull requests opened with the built-in `GITHUB_TOKEN` do not trigger other workflows, so the required checks may not start on the sync PR. The simplest fix: close and reopen the pull request by hand. No personal access token is used on purpose.
+
 ## Install On Mastodon Server
 
 1. In Mastodon Admin, open Appearance settings:

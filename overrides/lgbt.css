@@ -1,0 +1,22 @@
+/* Custom LGBT server overrides (kept during 5.0.0 upgrade) */
+
+/* Hide the elephant mascot panel in advanced web UI */
+.layout-multiple-columns .drawer__inner__mastodon {
+  display: none;
+}
+
+/* Post button text: composer Publish button and sidebar New Post button.
+   Mastodon 5 uses build-stable CSS module names (_<dir>_<file>__<class>). */
+:root ._feat_compose__flexGrowWrap > button[type="submit"],
+:root ._feat_compose__flexGrowWrap > button[type="submit"] *,
+:root ._feat_navigation_panel_header__newPostButton,
+:root ._feat_navigation_panel_header__newPostButton * {
+  font-size: 0 !important;
+}
+
+:root ._feat_compose__flexGrowWrap > button[type="submit"]::after,
+:root ._feat_navigation_panel_header__newPostButton::after {
+  content: "Toot!";
+  text-transform: none;
+  font-size: 15px;
+}
