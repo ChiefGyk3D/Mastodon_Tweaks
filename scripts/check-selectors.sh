@@ -18,6 +18,12 @@ max_css_files=40
 
 # Allowlist without comments and blank lines.
 mapfile -t expected < <(grep -Ev '^[[:space:]]*(#|$)' "$allow")
+for cls in "${expected[@]}"; do
+    [[ "$cls" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || {
+        echo "bad allowlist entry: $cls" >&2
+        exit 1
+    }
+done
 ((${#expected[@]} > 0)) || {
     echo "allowlist is empty: $allow" >&2
     exit 1
@@ -27,21 +33,22 @@ offline() {
     local found=0 fail=0 f cls
     shopt -s nullglob
     for f in overrides/*.css; do
-        # Module classes look like ._<dir>_<file>__<class>.
+        # Every class selector, comments removed (module classes look like
+        # ._<dir>_<file>__<class>; plain ones like .drawer__inner__mastodon).
         while IFS= read -r cls; do
             found=$((found + 1))
             if ! printf '%s\n' "${expected[@]}" | grep -Fxq -- "$cls"; then
-                echo "FAIL: $f uses module class not in $allow: $cls" >&2
+                echo "FAIL: $f uses class not in $allow: $cls" >&2
                 fail=1
             fi
-        done < <(grep -oE '\._[A-Za-z0-9]+(_[A-Za-z0-9]+)*__[A-Za-z0-9_]+' "$f" | sed 's/^\.//')
+        done < <(sed -zE 's#/\*([^*]|\*+[^*/])*\*+/##g' "$f" | grep -oE '\.[A-Za-z_][A-Za-z0-9_-]*' | sed 's/^\.//')
     done
     ((found > 0)) || {
-        echo "FAIL: no module classes found in overrides/*.css (guard would check nothing)" >&2
+        echo "FAIL: no class selectors found in overrides/*.css (guard would check nothing)" >&2
         exit 1
     }
     ((fail == 0)) || exit 1
-    echo "offline ok: $found module class reference(s) all allowlisted"
+    echo "offline ok: $found class reference(s) all allowlisted"
 }
 
 online() {
@@ -74,7 +81,7 @@ online() {
         exit 1
     }
     for cls in "${expected[@]}"; do
-        if grep -Fq -- ".$cls" "$work/all.css"; then
+        if grep -Eq -- "\\.${cls}([^A-Za-z0-9_-]|$)" "$work/all.css"; then
             echo "present: $cls"
         else
             echo "FAIL: missing in $base compiled CSS: $cls" >&2

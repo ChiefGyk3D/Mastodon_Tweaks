@@ -112,10 +112,20 @@ jobs:
           branch="upstream/$TAG"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # A closed or abandoned PR leaves its branch behind. The earlier step
+          # proved no open PR uses this branch, so a leftover is safe to drop.
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          if [ "$(gh pr list --head "$branch" --state open --json number --jq length)" != "0" ]; then
+            echo "::notice::An open PR uses $branch; leaving it alone."
+            exit 0
+          fi
+          if git -c "http.${SERVER_URL}/.extraheader=AUTHORIZATION: basic $auth" ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            echo "::notice::Deleting leftover remote branch $branch (no open PR)."
+            git -c "http.${SERVER_URL}/.extraheader=AUTHORIZATION: basic $auth" push origin --delete "$branch"
+          fi
           git checkout -b "$branch"
           git add upstream.json mastodon_server_toot_posting.css mastodon_server_appearance_lgbt.css
           git commit --quiet --message "Update Bird UI to $TAG"
-          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c "http.${SERVER_URL}/.extraheader=AUTHORIZATION: basic $auth" push origin "$branch"
           body="Bumps the pinned Bird UI release from $CURRENT to $TAG (commit $SHA, newest of publish and commit date $AGE days ago, past the 7-day hold). Both stylesheets were rebuilt with scripts/build.sh and the online selector check passed. Review, then paste into Admin > Appearance."
           gh pr create --base main --head "$branch" \

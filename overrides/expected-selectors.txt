@@ -1,7 +1,9 @@
 # Mastodon 5 CSS-module class names the overrides depend on, one per line.
 # check-selectors.sh offline: every module class used in overrides/*.css must
 # be listed here. Online: every class listed here must exist in the compiled
-# CSS of a live Mastodon 5 server. .drawer__inner__mastodon is a plain class.
+# CSS of a live Mastodon 5 server. Plain classes (no module prefix) are
+# listed too: every class selector in the overrides must be here.
 _feat_compose__flexGrowWrap
 _feat_navigation_panel_header__newPostButton
 drawer__inner__mastodon
+layout-multiple-columns

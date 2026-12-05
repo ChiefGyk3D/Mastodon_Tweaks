@@ -17,8 +17,8 @@ sha="$(jq -er '.sha // empty' upstream.json)" || sha=""
     echo "bad repo in upstream.json" >&2
     exit 1
 }
-[[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || {
-    echo "bad or non-stable tag in upstream.json: $tag" >&2
+[[ "$tag" =~ ^5\.[0-9]+\.[0-9]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || {
+    echo "bad tag in upstream.json (stable Mastodon 5 only, e.g. 5.0.0-2026-12-02): $tag" >&2
     exit 1
 }
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || {
