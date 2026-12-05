@@ -30,7 +30,7 @@ jobs:
       egress-policy: block
 
   shell:
-    uses: ChiefGyk3D/git-your-ship-together/.github/workflows/bash-ci.yml@9e0d7b2e7e8530e2b1bb200ecb4fbf6de021881f # v1.38.0
+    uses: ChiefGyk3D/git-your-ship-together/.github/workflows/bash-ci.yml@534b437ccbdee84396ac9b6be6cdceeb3f57aaa5 # v1.40.0
     permissions:
       contents: read
     with:
