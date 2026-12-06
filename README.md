@@ -43,7 +43,7 @@ The two stylesheets are generated, not hand-edited:
 - `overrides/toot_posting.css` and `overrides/lgbt.css` hold our override blocks.
 - `scripts/build.sh` downloads `dist/mastodon-bird-ui.css` for the pinned tag and writes each root stylesheet as upstream plus its override block. CI rebuilds and fails on any difference from the committed files.
 - `scripts/check-selectors.sh` checks that the Mastodon 5 module class names the overrides rely on are allowlisted (`overrides/expected-selectors.txt`). With `--online [URL]` it also checks them against the compiled CSS of a live server (default `https://mastodon.social`).
-- `.github/workflows/upstream-sync.yml` runs weekly. A new stable upstream release is held for 7 days (from the later of its publish time and its commit date); after that it opens a pull request `Update Bird UI to <tag>` with the rebuilt files.
+- `.github/workflows/upstream-sync.yml` calls the GYST reusable upstream sync workflow, pinned at v1.43.0, weekly. It records each new stable release on `upstream-seen` and holds it for 7 days from first sight before opening a pull request `Update Bird UI to <tag>` with the rebuilt files. Protect the `upstream-seen` branch: `require-protected-record` defaults to true, so an unprotected or missing branch is recorded and held but no pull request opens until it is protected.
 - To bump by hand: set `tag` in `upstream.json` and its `sha` (`scripts/resolve-tag.sh <tag>`), run `scripts/build.sh`, then paste the file into Admin > Appearance > Custom CSS.
 
 Pull requests opened with the built-in `GITHUB_TOKEN` do not trigger other workflows, so the required checks may not start on the sync PR. The simplest fix: close and reopen the pull request by hand. No personal access token is used on purpose.

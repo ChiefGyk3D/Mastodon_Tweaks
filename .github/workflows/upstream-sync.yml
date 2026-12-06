@@ -1,132 +1,32 @@
-# Weekly check for a new stable Mastodon 5 release of Mastodon Bird UI. A
-# release younger than 7 days is held (in case it is pulled or compromised);
-# an older one gets a pull request that bumps upstream.json and rebuilds both
-# stylesheets. See README, "How updates work".
 name: Upstream sync
 
 on:
   schedule:
-    # Weekly, Tuesday 07:00 UTC
     - cron: '0 7 * * 2'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
 jobs:
   sync:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    uses: ChiefGyk3D/git-your-ship-together/.github/workflows/upstream-sync.yml@82443f4b25cf573d140dcfd6e0128feebe10a41d # v1.43.0
     permissions:
       contents: write
       pull-requests: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      HOLD_DAYS: '7'
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Find the newest stable release
-        id: latest
-        run: |
-          set -euo pipefail
-          tag="$(bash scripts/latest-upstream.sh)"
-          current="$(jq -er .tag upstream.json)"
-          repo="$(jq -er .repo upstream.json)"
-          sha="$(bash scripts/resolve-tag.sh "$tag")"
-          # A tag is mutable: hold from the LATER of the release publish time
-          # and the committer date of the commit the tag points at.
-          published="$(gh api "repos/${repo}/releases/tags/${tag}" --jq .published_at)"
-          committed="$(gh api "repos/${repo}/commits/${sha}" --jq .commit.committer.date)"
-          p_ts="$(date -d "$published" +%s)"
-          c_ts="$(date -d "$committed" +%s)"
-          newest=$(( p_ts > c_ts ? p_ts : c_ts ))
-          age_days=$(( ( $(date +%s) - newest ) / 86400 ))
-          {
-            echo "tag=$tag"
-            echo "sha=$sha"
-            echo "current=$current"
-            echo "age_days=$age_days"
-          } >> "$GITHUB_OUTPUT"
-          if [ "$tag" = "$current" ]; then
-            echo "action=none" >> "$GITHUB_OUTPUT"
-            echo "Already on $current."
-          elif [ "$age_days" -lt "$HOLD_DAYS" ]; then
-            echo "action=hold" >> "$GITHUB_OUTPUT"
-            echo "::notice::Upstream $tag is $age_days day(s) old; holding for $HOLD_DAYS days. Nothing changed."
-          else
-            echo "action=update" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Skip when a pull request for this tag is already open
-        id: existing
-        if: steps.latest.outputs.action == 'update'
-        env:
-          TAG: ${{ steps.latest.outputs.tag }}
-        run: |
-          set -euo pipefail
-          n="$(gh pr list --head "upstream/$TAG" --state open --json number --jq length)"
-          echo "open=$n" >> "$GITHUB_OUTPUT"
-          if [ "$n" != "0" ]; then
-            echo "::notice::A pull request for $TAG is already open."
-          fi
-
-      - name: Pin the new tag and rebuild
-        if: steps.latest.outputs.action == 'update' && steps.existing.outputs.open == '0'
-        env:
-          TAG: ${{ steps.latest.outputs.tag }}
-          SHA: ${{ steps.latest.outputs.sha }}
-        run: |
-          set -euo pipefail
-          jq --arg tag "$TAG" --arg sha "$SHA" '.tag = $tag | .sha = $sha' upstream.json > upstream.json.new
-          mv upstream.json.new upstream.json
-          bash scripts/build.sh
-          bash scripts/check-selectors.sh
-          bash scripts/check-selectors.sh --online
-          # The tag must still point at the commit that was held and built.
-          now="$(bash scripts/resolve-tag.sh "$TAG")"
-          if [ "$now" != "$SHA" ]; then
-            echo "::error::Tag $TAG moved from $SHA to $now during the run; not opening a PR."
-            exit 1
-          fi
-
-      - name: Open the pull request
-        if: steps.latest.outputs.action == 'update' && steps.existing.outputs.open == '0'
-        env:
-          TAG: ${{ steps.latest.outputs.tag }}
-          SHA: ${{ steps.latest.outputs.sha }}
-          CURRENT: ${{ steps.latest.outputs.current }}
-          AGE: ${{ steps.latest.outputs.age_days }}
-          SERVER_URL: ${{ github.server_url }}
-        run: |
-          set -euo pipefail
-          now="$(bash scripts/resolve-tag.sh "$TAG")"
-          if [ "$now" != "$SHA" ]; then
-            echo "::error::Tag $TAG moved from $SHA to $now; not opening a PR."
-            exit 1
-          fi
-          branch="upstream/$TAG"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # A closed or abandoned PR leaves its branch behind. The earlier step
-          # proved no open PR uses this branch, so a leftover is safe to drop.
-          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          if [ "$(gh pr list --head "$branch" --state open --json number --jq length)" != "0" ]; then
-            echo "::notice::An open PR uses $branch; leaving it alone."
-            exit 0
-          fi
-          if git -c "http.${SERVER_URL}/.extraheader=AUTHORIZATION: basic $auth" ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
-            echo "::notice::Deleting leftover remote branch $branch (no open PR)."
-            git -c "http.${SERVER_URL}/.extraheader=AUTHORIZATION: basic $auth" push origin --delete "$branch"
-          fi
-          git checkout -b "$branch"
-          git add upstream.json mastodon_server_toot_posting.css mastodon_server_appearance_lgbt.css
-          git commit --quiet --message "Update Bird UI to $TAG"
-          git -c "http.${SERVER_URL}/.extraheader=AUTHORIZATION: basic $auth" push origin "$branch"
-          body="Bumps the pinned Bird UI release from $CURRENT to $TAG (commit $SHA, newest of publish and commit date $AGE days ago, past the 7-day hold). Both stylesheets were rebuilt with scripts/build.sh and the online selector check passed. Review, then paste into Admin > Appearance."
-          gh pr create --base main --head "$branch" \
-            --title "Update Bird UI to $TAG" --body "$body"
+    with:
+      upstream-repo: rollecode/mastodon-bird-ui
+      pin-file: upstream.json
+      tag-filter: '^5\.[0-9]+\.[0-9]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      stable-only: true
+      hold-days: 7
+      build-command: bash scripts/build.sh
+      check-command: bash scripts/check-selectors.sh
+      commit-paths: mastodon_server_toot_posting.css mastodon_server_appearance_lgbt.css upstream.json
+      branch-prefix: upstream/
+      pr-title-template: 'Update Bird UI to {tag}'
+      extra-allowed-endpoints: 'raw.githubusercontent.com:443'
